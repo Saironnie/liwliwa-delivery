@@ -1,4 +1,7 @@
 import{$,e,peso,ids,byNew,inp,f,S,LBL,db,collection,doc,onSnapshot,query,where,addDoc,serverTimestamp,increment,writeBatch,rate,starsTxt,catsOf,mount,draw}from"./shared.js";
+import"./styles.js";
+try{f.address=localStorage.getItem("lw_addr")||""}catch{}
+const EMO={"Filipino":"🍲","Burgers":"🍔","Pizza":"🍕","Chicken":"🍗","Seafood":"🦐","Noodles & rice":"🍜","Coffee & drinks":"🥤","Desserts":"🍰","Other":"🍽️"};
 let seen=false;try{seen=localStorage.getItem("lw_seen")==="1"}catch{}
 const mark=()=>{seen=true;try{localStorage.setItem("lw_seen","1")}catch{}};
 const showWelcome=()=>S.ready&&!S.U&&!seen&&!S.login;
@@ -15,9 +18,14 @@ function watch(id){rid=id;menu=[];rv=[];hero=null;if(mu)mu();if(ru)ru();if(hu)hu
 
 function homeV(){
   const q=(f.q||"").toLowerCase(),cats=[...new Set(rests.filter(r=>r.active!==false).flatMap(catsOf))];
-  const list=rests.filter(r=>r.active!==false&&(chip==="all"||(chip==="open"&&r.open!==false)||(chip==="fav"&&favs.includes(r.id))||catsOf(r).includes(chip)));
-  return `<input id="q" type="search" placeholder="Search restaurants or food type" value="${e(f.q||"")}" autocomplete="off"><div class="banner"><b>Local food, delivered to your door</b><span>Liwliwa, San Felipe. Pay cash on delivery.</span></div><div class="chips">${[["all","All"],["open","Open now"],...(favs.length?[["fav","Favorites"]]:[]),...cats.map(c=>[c,c])].map(([k,l])=>`<button class="chip${chip===k?" on":""}" data-act="chip" data-id="${e(k)}">${e(l)}</button>`).join("")}</div><h3>Restaurants</h3>`+
-    (list.length?list.map(r=>{const off=r.open===false,n=[r.name,catsOf(r).join(" "),r.desc].join(" ").toLowerCase();return `<button class="rcard" data-n="${e(n)}"${q&&!n.includes(q)?" hidden":""} ${off?"disabled":`data-act="open" data-id="${r.id}"`}>${pic({img:r.logo||r.img,name:r.name})}<span class="rt"><b>${e(r.name)}</b><small>${catsOf(r).length?e(catsOf(r).slice(0,3).join(", "))+", ":""}${rate(r)}</small>${r.desc?`<small class="ds">${e(r.desc)}</small>`:""}<em class="${off?"off":""}">${off?"Closed":"Open now"}, delivery ${peso(r.fee||0)}</em></span><span class="chev">›</span></button>`}).join(""):`<div class="empty">No restaurants match.</div>`);
+  const list=rests.filter(r=>r.active!==false&&(chip==="all"||(chip==="open"&&r.open!==false)||(chip==="fav"&&favs.includes(r.id))||catsOf(r).includes(chip))).sort((x,y)=>(x.open===false)-(y.open===false));
+  const tile=(k,icon,l)=>`<button class="tile${chip===k?" on":""}" data-act="chip" data-id="${e(k)}" aria-pressed="${chip===k}"><span aria-hidden="true">${icon}</span>${e(l)}</button>`;
+  const card=r=>{const off=r.open===false,n=[r.name,catsOf(r).join(" "),r.desc].join(" ").toLowerCase(),c=catsOf(r).slice(0,3).join(", ");return `<button class="rest" data-n="${e(n)}"${q&&!n.includes(q)?" hidden":""} ${off?"disabled":`data-act="open" data-id="${r.id}"`}><span class="rpic"${r.img?` style="background-image:url('${e(r.img)}')"`:""}>${r.img?"":e((r.name||"?")[0].toUpperCase())}${off?`<span class="flag">Closed</span>`:""}</span><span class="rbody">${pic({img:r.logo,name:r.name})}<span class="rt"><b>${e(r.name)}</b><small>${rate(r)}${c?" · "+e(c):""}</small><em>${r.fee?peso(r.fee)+" delivery":"Free delivery"}${r.minOrder?" · Min. "+peso(r.minOrder):""}</em></span></span></button>`};
+  return `<div class="hero"><button class="loc" data-act="loc">Deliver to <b>${e(f.address||"Liwliwa, San Felipe")}</b> ▾</button><input id="q" type="search" placeholder="Search for food or restaurants" aria-label="Search for food or restaurants" value="${e(f.q||"")}" autocomplete="off"></div>`+
+    (cats.length?`<div class="tiles">${tile("all","🛵","All food")}${cats.map(c=>tile(c,EMO[c]||"🍽️",c)).join("")}</div>`:"")+
+    `<div class="promo"><b>Local food, delivered to your door</b><span class="mu">Pay cash on delivery.</span></div>`+
+    `<div class="filters">${[["all","All"],["open","Open now"],...(favs.length?[["fav","Favorites"]]:[])].map(([k,l])=>`<button class="chip${chip===k?" on":""}" data-act="chip" data-id="${k}">${l}</button>`).join("")}</div><h3>Restaurants</h3>`+
+    (list.length?list.map(card).join(""):`<div class="empty">No restaurants match.</div>`);
 }
 function menuV(){
   const r=rests.find(x=>x.id===rid)||{},items=menu.filter(i=>i.available!==false),n=count(),fee=r.fee||0,mn=r.minOrder||0,sb=subt();
@@ -63,7 +71,7 @@ mount({
   tabs:()=>[["home","Home"],["cart",count()?`Cart (${count()})`:"Cart"],["orders","Orders"],["account","Account"]],
   gate:t=>t==="orders",
   hideNav:showWelcome,
-  hideHead:()=>S.tab==="home"&&!!rid&&!showWelcome(),
+  hideHead:()=>S.tab==="home"&&!S.login&&!showWelcome(),
   view:()=>showWelcome()?welcomeV():({home:()=>rid?menuV():homeV(),cart:()=>co?checkoutV():cartV(),orders:()=>trk?trackV():ordersV(),account:accountV})[S.tab](),
   start:()=>onSnapshot(collection(db,"restaurants"),s=>{rests=ids(s);if(!hashDone&&rests.length){hashDone=true;const m=location.hash.match(/^#r=(\w+)/);if(m&&rests.find(x=>x.id===m[1]))watch(m[1])}draw()},()=>{}),
   onUser:u=>{mo=[];myRev={};if(u&&u.email&&u.email.endsWith("@liwliwa.app")&&!f.phone)f.phone="0"+u.email.split("@")[0].slice(2);
@@ -72,6 +80,7 @@ mount({
     if(a==="open"){if(count()&&crid!==id&&!confirm("Start a new cart? Your current cart will be cleared."))return;if(count()&&crid!==id)cart={};watch(id)}
     else if(a==="back"){watch(null);msearch=false}
     else if(a==="chip")chip=id;
+    else if(a==="loc"){const x=prompt("Delivery address in Liwliwa",f.address||"");if(x!==null){f.address=x.trim().slice(0,200);try{localStorage.setItem("lw_addr",f.address)}catch{}}}
     else if(a==="inc"){const i=cart[id]||menu.find(x=>x.id===id);if(!count())crid=rid;cart[id]={name:i.name,price:i.price,qty:(cart[id]?.qty||0)+1}}
     else if(a==="dec"){const c=cart[id];if(c){c.qty--;if(c.qty<=0)delete cart[id]}if(!count())co=false}
     else if(a==="star")stars=+id;
