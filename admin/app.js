@@ -16,7 +16,7 @@ mount({
     const R=rests.find(x=>x.id===id);
     if(a==="radd"){if(!v("rname")||!v("rmail"))return alert("Enter the restaurant name and owner email.");await addDoc(collection(db,"restaurants"),{name:v("rname"),ownerEmail:v("rmail").toLowerCase(),fee:+f.rfee||0,mode:"pool",open:true,active:true});f.rname=f.rmail=f.rfee=""}
     else if(a==="rtog")await updateDoc(doc(db,"restaurants",id),{active:R.active===false});
-    else if(a==="rphoto")pickPhoto(640).then(d=>d&&updateDoc(doc(db,"restaurants",id),{img:d})).catch(x=>alert(x.message));
+    else if(a==="rphoto")pickPhoto([[640,.72,0],[1800,.85,900000]]).then(r=>r&&Promise.all([updateDoc(doc(db,"restaurants",id),{img:r[0]}),setDoc(doc(db,"restaurants",id,"media","cover"),{img:r[1]})])).catch(x=>alert(x.message));
     else if(a==="rfeeset"){const p=prompt("Delivery fee in pesos",R.fee||0);if(p!==null&&+p>=0)await updateDoc(doc(db,"restaurants",id),{fee:+p})}
     else if(a==="rmode")await updateDoc(doc(db,"restaurants",id),{mode:R.mode==="own"?"pool":"own"});
     else if(a==="rdel"&&confirm("Delete this restaurant?"))await deleteDoc(doc(db,"restaurants",id));
