@@ -98,6 +98,29 @@ nav button.on{color:var(--or)}
 .rv{padding:12px 0;border-bottom:1px solid var(--line)}
 .pill{display:inline-block;padding:3px 10px;border-radius:99px;background:#fff1e8;color:var(--or);font-size:12px;font-weight:600}
 .chips.wrap{flex-wrap:wrap;overflow:visible}
+[data-sec]{scroll-margin-top:56px}
+.cover2{position:relative;height:210px;margin:-16px -16px 0;background:linear-gradient(135deg,#ffe9db,#ffc9a3) center/cover}
+.cbtns{position:absolute;left:12px;right:12px;top:12px;display:flex;justify-content:space-between;gap:8px}
+.cgrp{display:flex;gap:8px}
+.cb{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;background:#fff;color:var(--tx);box-shadow:0 2px 8px rgba(0,0,0,.18);display:grid;place-items:center}
+.cb svg{width:20px;height:20px}
+.scard{position:relative;margin-top:-44px;background:#fff;border:1px solid var(--line);border-radius:22px;padding:16px;box-shadow:0 4px 18px rgba(20,20,30,.08)}
+.srow{display:flex;gap:14px;align-items:center}
+.slogo{flex:none;width:76px;height:76px;border-radius:16px;border:1px solid var(--line);background:#fff center/cover;display:grid;place-items:center;font:700 28px Inter,system-ui,sans-serif;color:var(--or)}
+.scard h2{font-size:20px;line-height:1.2}
+.rchip{display:inline-flex;gap:4px;align-items:center;background:var(--s2);border-radius:8px;padding:4px 8px;font-weight:700;font-size:14px;margin-top:6px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:14px;font-weight:600;font-size:14px}
+.vcards{display:flex;gap:10px;overflow-x:auto;margin:14px -16px 0;padding:0 16px 2px}
+.vc{flex:none;min-width:220px;border:1.5px solid var(--tx);border-radius:16px;padding:12px 14px;background:#fff}
+.vc.ok{background:#eaf6ee;border-color:var(--ok)}
+.mtabs{display:flex;gap:6px;overflow-x:auto;position:sticky;top:0;z-index:4;background:#fff;margin:14px -16px 0;padding:8px 16px;border-bottom:1px solid var(--line)}
+.mtabs button{flex:none;background:var(--s2);color:var(--tx);min-height:38px;padding:0 14px;font-weight:600;border-radius:99px}
+.hrow{display:flex;gap:12px;overflow-x:auto;margin:0 -16px;padding:0 16px 4px}
+.fcard{flex:none;width:158px}
+.fcard b{display:block;margin-top:8px}
+.fimg{position:relative;height:158px;border-radius:18px;background:linear-gradient(135deg,#d7efe9,#bfe3d9) center/cover;display:grid;place-items:center;font:700 40px Inter,system-ui,sans-serif;color:var(--or)}
+.fimg .addb{position:absolute;right:8px;bottom:8px;width:42px;min-height:42px;background:#fff;color:var(--or);box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.cartbar.bar{background:#fff;color:var(--mu);border:1px solid var(--line);box-shadow:0 4px 16px rgba(20,20,30,.1);justify-content:center;font-weight:600}
 @media (prefers-reduced-motion:reduce){button{transition:none}}
 `;
 document.head.append(css);
@@ -109,8 +132,10 @@ export const peso=n=>"₱"+Math.round(n);
 export const ids=s=>s.docs.map(d=>({id:d.id,...d.data()}));
 export const byNew=(a,b)=>(b.createdAt?.seconds||9e9)-(a.createdAt?.seconds||9e9);
 export const beep=()=>{try{const c=new AudioContext(),o=c.createOscillator();o.connect(c.destination);o.frequency.value=880;o.start();o.stop(c.currentTime+.6)}catch{}};
-export const pickPhoto=(w=640)=>new Promise(res=>{const i=document.createElement("input");i.type="file";i.accept="image/*";i.onchange=()=>{const fl=i.files[0];if(!fl)return res(null);const im=new Image(),u=URL.createObjectURL(fl);im.onload=()=>{const k=Math.min(1,w/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",.72))};im.onerror=()=>res(null);im.src=u};i.click()});
+const draw2=(im,w,q)=>{const k=Math.min(1,w/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);return c.toDataURL("image/jpeg",q)};
+export const pickPhoto=(spec=640)=>new Promise(res=>{const many=Array.isArray(spec),specs=many?spec:[[spec,.72,0]],i=document.createElement("input");i.type="file";i.accept="image/*";i.onchange=()=>{const fl=i.files[0];if(!fl)return res(null);const im=new Image(),u=URL.createObjectURL(fl);im.onload=()=>{const out=specs.map(([w,q,cap])=>{let d=draw2(im,w,q),t=0;while(cap&&d.length>cap&&t++<6){w*=.85;q=Math.max(.5,q-.05);d=draw2(im,w,q)}return d});URL.revokeObjectURL(u);res(many?out:out[0])};im.onerror=()=>res(null);im.src=u};i.click()});
 export const CATS=["Filipino","Burgers","Pizza","Chicken","Seafood","Noodles & rice","Coffee & drinks","Desserts","Other"];
+export const catsOf=r=>Array.isArray(r.cats)?r.cats:(r.cat?[r.cat]:[]);
 export const rate=r=>r.rCount?`<span class="star">★</span> ${(r.rSum/r.rCount).toFixed(1)} (${r.rCount})`:"New";
 export const starsTxt=n=>"★".repeat(n)+"☆".repeat(5-n);
 export const f={};
@@ -133,7 +158,7 @@ export function draw(force){
   if(!S.ready){$("#m").innerHTML='<div class="empty">Loading...</div>';return}
   $("#auth").textContent=S.U?"Sign out":"Sign in";
   const T=tabs();if(T)$("#nav").innerHTML=T.map(([k,l])=>`<button data-act="tab" data-id="${k}" class="${S.tab===k?"on":""}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]||""}</svg><span>${l}</span></button>`).join("");
-  const hn=!!(cfg.hideNav&&cfg.hideNav());$("header").hidden=hn;if(T)$("#nav").style.display=hn?"none":"";
+  const hn=!!(cfg.hideNav&&cfg.hideNav());$("header").hidden=hn||!!(cfg.hideHead&&cfg.hideHead());if(T)$("#nav").style.display=hn?"none":"";
   $("#m").innerHTML=(S.login||(!S.U&&cfg.gate(S.tab)))?loginV():cfg.view();
 }
 export function mount(c){
