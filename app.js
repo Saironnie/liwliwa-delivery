@@ -1,11 +1,14 @@
 import{$,e,peso,ids,byNew,inp,f,S,LBL,db,collection,doc,onSnapshot,query,where,addDoc,serverTimestamp,increment,writeBatch,rate,starsTxt,catsOf,mount,draw}from"./shared.js";
 import"./styles.js";
+import{openPicker,PIN}from"./location.js";
 try{f.address=localStorage.getItem("lw_addr")||""}catch{}
-const EMO={"Filipino":"🍲","Burgers":"🍔","Pizza":"🍕","Chicken":"🍗","Seafood":"🦐","Noodles & rice":"🍜","Coffee & drinks":"🥤","Desserts":"🍰","Other":"🍽️"};
+const PICS={"Filipino":"filipino","Burgers":"burgers","Pizza":"pizza","Chicken":"chicken","Seafood":"seafood","Noodles & rice":"noodles","Coffee & drinks":"drinks","Desserts":"desserts","Other":"other"};
+let pin=null;try{const p=JSON.parse(localStorage.getItem("lw_pin"));if(p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng))pin={lat:p.lat,lng:p.lng}}catch{}
+const pickLoc=()=>openPicker({address:f.address,pin},x=>{pin=x.pin;f.address=x.address.slice(0,200);try{localStorage.setItem("lw_addr",f.address);localStorage.setItem("lw_pin",JSON.stringify(pin))}catch{}draw(true)});
 let seen=false;try{seen=localStorage.getItem("lw_seen")==="1"}catch{}
 const mark=()=>{seen=true;try{localStorage.setItem("lw_seen","1")}catch{}};
 const showWelcome=()=>S.ready&&!S.U&&!seen&&!S.login;
-const welcomeV=()=>`<div class="welcome"><div class="wlogo">L</div><h1>Liwliwa Delivery</h1><p class="mu">Local food, delivered to your door.</p><ul class="wlist"><li>Order from Liwliwa's local kitchens</li><li>Track your order step by step</li><li>Pay cash on delivery</li></ul><button class="big" data-act="start">Get started</button><button class="g big" data-act="wsign">I already have an account</button></div>`;
+const welcomeV=()=>`<div class="welcome"><img class="biglogo" src="img/logo/full.png" alt="Liwliwa Delivery"><p class="mu">Local food, delivered to your door.</p><ul class="wlist"><li>Order from Liwliwa's local kitchens</li><li>Track your order step by step</li><li>Pay cash on delivery</li></ul><button class="big" data-act="start">Get started</button><button class="g big" data-act="wsign">I already have an account</button></div>`;
 let favs=[];try{favs=JSON.parse(localStorage.getItem("lw_fav")||"[]")}catch{}
 let msearch=false,hashDone=false;
 const ICON={back:'<path d="M15 5l-7 7 7 7"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',share:'<path d="M12 3v12M8 7l4-4 4 4M5 12v8h14v-8"/>',search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>'};
@@ -19,10 +22,10 @@ function watch(id){rid=id;menu=[];rv=[];hero=null;if(mu)mu();if(ru)ru();if(hu)hu
 function homeV(){
   const q=(f.q||"").toLowerCase(),cats=[...new Set(rests.filter(r=>r.active!==false).flatMap(catsOf))];
   const list=rests.filter(r=>r.active!==false&&(chip==="all"||(chip==="open"&&r.open!==false)||(chip==="fav"&&favs.includes(r.id))||catsOf(r).includes(chip))).sort((x,y)=>(x.open===false)-(y.open===false));
-  const tile=(k,icon,l)=>`<button class="tile${chip===k?" on":""}" data-act="chip" data-id="${e(k)}" aria-pressed="${chip===k}"><span aria-hidden="true">${icon}</span>${e(l)}</button>`;
+  const tile=(k,img,l)=>`<button class="tile${chip===k?" on":""}" data-act="chip" data-id="${e(k)}" aria-pressed="${chip===k}"><img src="img/cat/${img}.webp" alt="" width="60" height="60">${e(l)}</button>`;
   const card=r=>{const off=r.open===false,n=[r.name,catsOf(r).join(" "),r.desc].join(" ").toLowerCase(),c=catsOf(r).slice(0,3).join(", ");return `<button class="rest" data-n="${e(n)}"${q&&!n.includes(q)?" hidden":""} ${off?"disabled":`data-act="open" data-id="${r.id}"`}><span class="rpic"${r.img?` style="background-image:url('${e(r.img)}')"`:""}>${r.img?"":e((r.name||"?")[0].toUpperCase())}${off?`<span class="flag">Closed</span>`:""}</span><span class="rbody">${pic({img:r.logo,name:r.name})}<span class="rt"><b>${e(r.name)}</b><small>${rate(r)}${c?" · "+e(c):""}</small><em>${r.fee?peso(r.fee)+" delivery":"Free delivery"}${r.minOrder?" · Min. "+peso(r.minOrder):""}</em></span></span></button>`};
-  return `<div class="hero"><button class="loc" data-act="loc">Deliver to <b>${e(f.address||"Liwliwa, San Felipe")}</b> ▾</button><input id="q" type="search" placeholder="Search for food or restaurants" aria-label="Search for food or restaurants" value="${e(f.q||"")}" autocomplete="off"></div>`+
-    (cats.length?`<div class="tiles">${tile("all","🛵","All food")}${cats.map(c=>tile(c,EMO[c]||"🍽️",c)).join("")}</div>`:"")+
+  return `<div class="hero"><div class="herotop"><button class="loc" data-act="loc">${PIN}<span><small>Deliver to${pin?" · pin set":""}</small><b>${e(f.address||(pin?"Pinned location":"Set your location"))}</b></span><i aria-hidden="true">▾</i></button><span class="herologo"><img src="img/logo/mark.png" alt="Liwliwa Delivery"></span></div><input id="q" type="search" placeholder="Search for food or restaurants" aria-label="Search for food or restaurants" value="${e(f.q||"")}" autocomplete="off"></div>`+
+    (cats.length?`<div class="tiles">${tile("all","all","All food")}${cats.map(c=>tile(c,PICS[c]||"other",c)).join("")}</div>`:"")+
     `<div class="promo"><b>Local food, delivered to your door</b><span class="mu">Pay cash on delivery.</span></div>`+
     `<div class="filters">${[["all","All"],["open","Open now"],...(favs.length?[["fav","Favorites"]]:[])].map(([k,l])=>`<button class="chip${chip===k?" on":""}" data-act="chip" data-id="${k}">${l}</button>`).join("")}</div><h3>Restaurants</h3>`+
     (list.length?list.map(card).join(""):`<div class="empty">No restaurants match.</div>`);
@@ -51,7 +54,7 @@ function cartV(){
   return `<h2>Your cart</h2><p class="mu">${e(r.name)}</p>`+Object.entries(cart).map(([id,i])=>`<div class="item"><div class="it"><b>${e(i.name)}</b><div class="price">${peso(i.price)}</div></div><div class="step"><button class="g" data-act="dec" data-id="${id}" aria-label="Remove one">−</button><b>${i.qty}</b><button class="addb" data-act="inc" data-id="${id}" aria-label="Add one">+</button></div></div>`).join("")+
     `<div class="card" style="margin-top:16px"><div class="row"><span class="mu">Subtotal</span><span>${peso(subt())}</span></div><div class="row"><span class="mu">Delivery fee</span><span>${peso(fee)}</span></div><div class="row total" style="margin-top:6px"><span>Total</span><span>${peso(subt()+fee)}</span></div></div>${(r.minOrder||0)>subt()?`<p class="mu" style="margin-top:12px">Minimum order is ${peso(r.minOrder)}. Add ${peso(r.minOrder-subt())} more.</p>`:""}<button class="big" data-act="tocheckout"${(r.minOrder||0)>subt()?" disabled":""}>Proceed to checkout</button>`;
 }
-const checkoutV=()=>`<button class="g" data-act="cobk">‹ Cart</button><h2 style="margin-top:14px">Checkout</h2><h3>Delivery address</h3><div class="card">${inp("name","Your name")}${inp("phone","Mobile number","tel")}${inp("address","House number, street or landmark in Liwliwa")}</div><h3>Delivery time</h3><div class="card row"><b>Now</b><span class="mu">About 30 to 40 min</span></div><h3>Payment method</h3><div class="card pay"><span class="radio on"></span><b>Cash on delivery</b></div><div class="card pay off"><span class="radio"></span><span>GCash <span class="mu">coming soon</span></span></div><div class="card"><div class="row total"><span>Total</span><span>${peso(subt()+feeOf())}</span></div></div><button class="big" data-act="place">${S.U?"Place order":"Sign in to order"}</button>`;
+const checkoutV=()=>`<button class="g" data-act="cobk">‹ Cart</button><h2 style="margin-top:14px">Checkout</h2><h3>Delivery address</h3><div class="card">${inp("name","Your name")}${inp("phone","Mobile number","tel")}${inp("address","House number, street or landmark in Liwliwa")}<button class="pinrow${pin?" on":""}" data-act="loc">${PIN}<span>${pin?"Map pin added. Tap to check it":"Add map pin so the rider can find you"}</span></button></div><h3>Delivery time</h3><div class="card row"><b>Now</b><span class="mu">About 30 to 40 min</span></div><h3>Payment method</h3><div class="card pay"><span class="radio on"></span><b>Cash on delivery</b></div><div class="card pay off"><span class="radio"></span><span>GCash <span class="mu">coming soon</span></span></div><div class="card"><div class="row total"><span>Total</span><span>${peso(subt()+feeOf())}</span></div></div><button class="big" data-act="place">${S.U?"Place order":"Sign in to order"}</button>`;
 const ordersV=()=>`<h2 style="margin-bottom:14px">My orders</h2>`+(mo.length?[...mo].sort(byNew).map(o=>`<button class="ocard" data-act="track" data-id="${o.id}"><div class="row"><b>${e(o.restaurantName)}</b><span class="st s-${o.status}">${LBL[o.status]||e(o.status)}</span></div><div class="mu" style="margin:6px 0">${o.items.map(i=>i.qty+"× "+e(i.name)).join(", ")}</div><div class="row total"><span class="mu">Track order ›</span><span>${peso(o.total+(o.fee||0))}</span></div></button>`).join(""):`<div class="empty">No orders yet.<br>Your orders will show here.</div>`);
 const reviewCard=o=>{const r=myRev[o.id];return r?`<div class="card"><b>Your review</b><div class="star">${starsTxt(r.rating)}</div><div class="mu">${e(r.comment||"")}</div></div>`:`<div class="card"><b>Rate your order</b><div class="stars">${[1,2,3,4,5].map(n=>`<button class="${n<=stars?"on":""}" data-act="star" data-id="${n}" aria-label="${n} stars">★</button>`).join("")}</div><textarea id="rvc" rows="3" maxlength="300" placeholder="Tell others about your order (optional)">${e(f.rvc||"")}</textarea><button class="big" data-act="review">Submit review</button></div>`};
 function trackV(){
@@ -80,7 +83,7 @@ mount({
     if(a==="open"){if(count()&&crid!==id&&!confirm("Start a new cart? Your current cart will be cleared."))return;if(count()&&crid!==id)cart={};watch(id)}
     else if(a==="back"){watch(null);msearch=false}
     else if(a==="chip")chip=id;
-    else if(a==="loc"){const x=prompt("Delivery address in Liwliwa",f.address||"");if(x!==null){f.address=x.trim().slice(0,200);try{localStorage.setItem("lw_addr",f.address)}catch{}}}
+    else if(a==="loc")pickLoc();
     else if(a==="inc"){const i=cart[id]||menu.find(x=>x.id===id);if(!count())crid=rid;cart[id]={name:i.name,price:i.price,qty:(cart[id]?.qty||0)+1}}
     else if(a==="dec"){const c=cart[id];if(c){c.qty--;if(c.qty<=0)delete cart[id]}if(!count())co=false}
     else if(a==="star")stars=+id;
@@ -114,7 +117,7 @@ mount({
       if(r.open===false)return alert("This restaurant just closed.");
       if(!v("name")||!v("phone")||!v("address"))return alert("Please fill in your name, phone number and address.");
       if(!confirm("Place this order for "+peso(items.reduce((s,i)=>s+i.price*i.qty,0)+(r.fee||0))+"? You will pay cash on delivery."))return;
-      const ref=await addDoc(collection(db,"orders"),{restaurantId:crid,restaurantName:r.name,ownerEmail:r.ownerEmail,mode:r.mode==="own"?"own":"pool",fee:r.fee||0,items,total:items.reduce((s,i)=>s+i.price*i.qty,0),customerUid:S.U.uid,name:v("name"),phone:v("phone"),address:v("address"),status:r.autoAccept?"preparing":"new",createdAt:serverTimestamp()});
+      const ref=await addDoc(collection(db,"orders"),{restaurantId:crid,restaurantName:r.name,ownerEmail:r.ownerEmail,mode:r.mode==="own"?"own":"pool",fee:r.fee||0,items,total:items.reduce((s,i)=>s+i.price*i.qty,0),customerUid:S.U.uid,name:v("name"),phone:v("phone"),address:v("address"),...(pin?{pin}:{}),status:r.autoAccept?"preparing":"new",createdAt:serverTimestamp()});
       cart={};co=false;S.tab="orders";trk=ref.id;
     }
   }

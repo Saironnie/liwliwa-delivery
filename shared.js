@@ -17,6 +17,8 @@ h3{font-size:17px;margin:22px 0 10px}
 header{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;background:rgba(255,255,255,.93);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px;min-width:0}
 .brand i{flex:none;width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--or2),var(--or));color:#fff;display:grid;place-items:center;font:700 17px Inter,system-ui,sans-serif;font-style:normal}
+.brand i.mark{width:50px;border-radius:0;background:url("${new URL("./img/logo/mark.png",import.meta.url).href}") center/contain no-repeat}
+.biglogo{display:block;width:min(240px,70%);height:auto;margin:4px auto 16px}
 header h1{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #auth{min-height:36px;padding:0 14px;font-size:13px;flex:none}
 main{padding:16px;max-width:560px;margin:auto}
@@ -98,6 +100,7 @@ nav button.on{color:var(--or)}
 .rv{padding:12px 0;border-bottom:1px solid var(--line)}
 .pill{display:inline-block;padding:3px 10px;border-radius:99px;background:#fff1e8;color:var(--or);font-size:12px;font-weight:600}
 .chips.wrap{flex-wrap:wrap;overflow:visible}
+.maplink{display:flex;align-items:center;justify-content:center;min-height:46px;margin-top:10px;border:1px solid var(--or);border-radius:12px;color:var(--or);font-weight:600;text-decoration:none}
 [data-sec]{scroll-margin-top:56px}
 .cover2{position:relative;height:210px;margin:-16px -16px 0;background:linear-gradient(135deg,#ffe9db,#ffc9a3) center/cover}
 .cbtns{position:absolute;left:12px;right:12px;top:12px;display:flex;justify-content:space-between;gap:8px}
@@ -144,10 +147,12 @@ export const lc=()=>S.U.email.toLowerCase();
 export const inp=(id,ph,t="text")=>`<input id="${id}" type="${t}" placeholder="${ph}" value="${e(f[id]||"")}">`;
 export const LBL={new:"Waiting for restaurant",preparing:"Preparing",ready:"Ready, waiting for rider",claimed:"Rider going to restaurant",out:"Out for delivery",delivered:"Delivered",rejected:"Rejected"};
 const P={new:1,preparing:2,ready:2,claimed:3,out:3,delivered:4};
-export const orderCard=(o,nx,cust,extra="")=>`<div class="card"><div class="row"><b class="rn">${e(o.restaurantName)}</b><span class="st s-${o.status}">${LBL[o.status]||e(o.status)}</span></div><div class="mu" style="margin-top:6px">${o.items.map(i=>i.qty+"× "+e(i.name)).join(", ")}</div>${!cust&&!nx&&P[o.status]?`<div class="prog">${[1,2,3,4].map(n=>`<i class="${n<=P[o.status]?"on":""}"></i>`).join("")}</div>`:""}<div class="row total" style="margin-top:10px"><span class="mu">Cash on delivery, includes ${peso(o.fee||0)} delivery</span><span>${peso(o.total+(o.fee||0))}</span></div>${cust?`<div style="margin-top:8px">${e(o.name)}, ${e(o.phone)}</div><div class="mu">${e(o.address)}</div>`:""}${nx?`<button class="big" data-act="st" data-id="${o.id}" data-s="${nx[0]}">${nx[1]}</button>`:""}${extra}</div>`;
+const mapLink=p=>p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)?`<a class="maplink" href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}" target="_blank" rel="noopener">📍 Open customer pin in Maps</a>`:"";
+export const orderCard=(o,nx,cust,extra="")=>`<div class="card"><div class="row"><b class="rn">${e(o.restaurantName)}</b><span class="st s-${o.status}">${LBL[o.status]||e(o.status)}</span></div><div class="mu" style="margin-top:6px">${o.items.map(i=>i.qty+"× "+e(i.name)).join(", ")}</div>${!cust&&!nx&&P[o.status]?`<div class="prog">${[1,2,3,4].map(n=>`<i class="${n<=P[o.status]?"on":""}"></i>`).join("")}</div>`:""}<div class="row total" style="margin-top:10px"><span class="mu">Cash on delivery, includes ${peso(o.fee||0)} delivery</span><span>${peso(o.total+(o.fee||0))}</span></div>${cust?`<div style="margin-top:8px">${e(o.name)}, ${e(o.phone)}</div><div class="mu">${e(o.address)}</div>${mapLink(o.pin)}`:""}${nx?`<button class="big" data-act="st" data-id="${o.id}" data-s="${nx[0]}">${nx[1]}</button>`:""}${extra}</div>`;
 const loginFull=()=>`<div class="card"><h2>Sign in</h2><p class="mu">${cfg.phone?"Sign in to place and track your orders.":"Restaurants, riders and admin: use the Google account registered for you."}</p><button data-act="google">Continue with Google</button><p class="mu">${cfg.phone?"Or use your mobile number":"Or use email"}</p>${cfg.phone?inp("em","Mobile number, like 09123456789","tel"):inp("em","Email","email")}${inp("pw","Password, 6 or more characters","password")}<div class="row"><button data-act="signin">Sign in</button><button class="g" data-act="signup">Create account</button></div></div>`;
 
-const loginV=()=>cfg.googleOnly?`<div class="card"><h2>Sign in</h2><p class="mu">${cfg.hint||"Sign in with the Google account registered for you."}</p><button class="big" data-act="google">Continue with Google</button></div>`:loginFull();
+const logo=()=>`<img class="biglogo" src="${new URL("./img/logo/full.png",import.meta.url).href}" alt="Liwliwa Delivery" width="600" height="521">`;
+const loginV=()=>logo()+(cfg.googleOnly?`<div class="card"><h2>Sign in</h2><p class="mu">${cfg.hint||"Sign in with the Google account registered for you."}</p><button class="big" data-act="google">Continue with Google</button></div>`:loginFull());
 const IC={menu:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',reviews:'<path d="M12 4l2.4 5 5.4.7-4 3.8 1 5.4-4.8-2.7L7.2 19l1-5.4-4-3.8 5.4-.7z"/>',home:'<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',cart:'<path d="M3 4h2l2.4 11h10.2L20 7H6.5M10 20h.01M17 20h.01"/>',orders:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',account:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'};
 let cfg;
 const tabs=()=>typeof cfg.tabs==="function"?cfg.tabs():cfg.tabs;
