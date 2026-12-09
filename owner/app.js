@@ -24,7 +24,7 @@ function tabs(){
   document.body.classList.toggle("linked",!!R);
   if(!R){drawer=false;if(S.tab&&S.tab!=="orders")S.tab="orders"}
   $("header h1").textContent=R?R.name:"Liwliwa Owner";
-  const i=$(".brand i");i.textContent=R&&R.logo?"":R?(R.name||"?")[0].toUpperCase():"O";i.style.backgroundImage=R&&R.logo?`url('${R.logo}')`:"";
+  const i=$(".brand i");i.classList.toggle("mark",!R);i.textContent=!R||R.logo?"":(R.name||"?")[0].toUpperCase();i.style.backgroundImage=R&&R.logo?`url('${R.logo}')`:"";
   $("#scrim").hidden=$("#drawer").hidden=!drawer;
   if(R)$("#drawer").innerHTML=`<div class="who"><b>${e(R.name)}</b><div class="mu">${e(S.U.email)}</div></div>${[["profile","Restaurant profile"],["orders","Orders"],["menu","Menu"],["reviews","Reviews"]].map(([k,l])=>`<button data-act="go" data-id="${k}" class="${S.tab===k?"on":""}">${l}</button>`).join("")}<button class="out" data-act="signout">Sign out</button>`;
   return [["orders",n?`Orders<b class="badge">${n}</b>`:"Orders"],["menu","Menu"],["reviews","Reviews"]];
