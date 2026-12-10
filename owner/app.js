@@ -1,130 +1,151 @@
-import{e,peso,ids,byNew,beep,lc,pickPhoto,CATS,catsOf,rate,starsTxt,f,S,db,collection,doc,addDoc,setDoc,updateDoc,deleteDoc,onSnapshot,query,where,orderCard,mount,draw,$,auth}from"../shared.js";
+import{$,e,peso,ids,byNew,inp,f,S,LBL,db,collection,doc,onSnapshot,query,where,addDoc,serverTimestamp,increment,writeBatch,rate,starsTxt,catsOf,mount,draw,getDocs}from"./shared.js";
 import"./styles.js";
-let rests=[],menu=[],oo=[],rv=[],rid=null,mu=null,ru=null;
-const FLOW=o=>({new:["preparing","Accept order"],preparing:["ready","Ready for pickup"],ready:o.mode==="own"?["delivered","Delivered"]:null})[o.status]||null;
-function watch(id){rid=id;menu=[];rv=[];if(mu)mu();if(ru)ru();mu=id?onSnapshot(collection(db,"restaurants",id,"menu"),s=>{menu=ids(s);draw()}):null;ru=id?onSnapshot(query(collection(db,"reviews"),where("restaurantId","==",id)),s=>{rv=ids(s);draw()},()=>{}):null}
-let loaded=false,drawer=false,edit=null,addMode="one",tt=null;
-const up=new Set(); // photos currently uploading
-const mine=()=>S.U&&S.U.emailVerified?rests.find(r=>r.ownerEmail===lc()):null;
-const bg=u=>u?` style="background-image:url('${e(u)}')"`:"";
-const initial=n=>e((n||"?")[0].toUpperCase());
-const live=()=>oo.filter(o=>!["delivered","rejected"].includes(o.status)).sort(byNew);
+import{openPicker,PIN}from"./location.js";
+try{f.address=localStorage.getItem("lw_addr")||""}catch{}
+let pin=null;try{const p=JSON.parse(localStorage.getItem("lw_pin"));if(p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng))pin={lat:p.lat,lng:p.lng}}catch{}
+const pickLoc=()=>openPicker({address:f.address,pin},x=>{pin=x.pin;f.address=x.address.slice(0,200);try{localStorage.setItem("lw_addr",f.address);localStorage.setItem("lw_pin",JSON.stringify(pin))}catch{}draw(true)});
+let seen=false;try{seen=localStorage.getItem("lw_seen")==="1"}catch{}
+const mark=()=>{seen=true;try{localStorage.setItem("lw_seen","1")}catch{}};
+const showWelcome=()=>S.ready&&!S.U&&!seen&&!S.login;
+const welcomeV=()=>`<div class="welcome"><img class="biglogo" src="img/logo/full.png" alt="Liwliwa Delivery"><p class="mu">Local food, delivered to your door.</p><ul class="wlist"><li>Order from Liwliwa's local kitchens</li><li>Track your order step by step</li><li>Pay cash on delivery</li></ul><button class="big" data-act="start">Get started</button><button class="g big" data-act="wsign">I already have an account</button></div>`;
+let favs=[];try{favs=JSON.parse(localStorage.getItem("lw_fav")||"[]")}catch{}
+let msearch=false,hashDone=false;
+const ICON={back:'<path d="M15 5l-7 7 7 7"/>',heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',share:'<path d="M12 3v12M8 7l4-4 4 4M5 12v8h14v-8"/>',search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>'};
+const ic=(k,fill)=>`<svg viewBox="0 0 24 24" fill="${fill?"currentColor":"none"}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
+let rests=[],menu=[],rid=null,crid=null,cart={},mo=[],mu=null,ru=null,hu=null,hero=null,rv=[],myRev={},stars=0,chip="all",co=false,trk=null;
+const count=()=>Object.values(cart).reduce((s,i)=>s+i.qty,0),subt=()=>Object.values(cart).reduce((s,i)=>s+i.qty*i.price,0);
+const pic=x=>`<span class="img"${x.img?` style="background-image:url('${e(x.img)}')"`:""}>${x.img?"":e((x.name||"?")[0].toUpperCase())}</span>`;
+const feeOf=()=>(rests.find(x=>x.id===crid)||{}).fee||0;
+function watch(id){rid=id;menu=[];rv=[];hero=null;if(mu)mu();if(ru)ru();if(hu)hu();mu=id?onSnapshot(collection(db,"restaurants",id,"menu"),s=>{menu=ids(s);draw()}):null;ru=id?onSnapshot(query(collection(db,"reviews"),where("restaurantId","==",id)),s=>{rv=ids(s);draw()},()=>{}):null;hu=id?onSnapshot(doc(db,"restaurants",id,"media","cover"),s=>{hero=s.exists()?s.data().img:null;draw()},()=>{}):null}
 
-function toast(msg,bad){const t=$("#toast");t.textContent=msg;t.className=bad?"bad":"";t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,bad?5000:2500)}
-// Show "Uploading…" on the photo until the server confirms the save.
-function photo(key,spec,save,label){
-  pickPhoto(spec).then(async d=>{if(!d)return;up.add(key);draw(true);
-    try{await save(d);toast(label+" saved")}finally{up.delete(key);draw(true)}
-  }).catch(x=>toast(label+" not saved. "+x.message,true));
+// Food items of every restaurant, fetched once when the customer first types in the search box.
+const allMenus={};let loadingMenus=false;
+const base=r=>[r.name,catsOf(r).join(" "),r.desc].join(" ").toLowerCase();
+const hitsOf=(r,q)=>q?(allMenus[r.id]||[]).filter(i=>(i.name+" "+(i.mcat||"")).toLowerCase().includes(q)).map(i=>i.name):[];
+const matches=(r,q)=>!q||base(r).includes(q)||hitsOf(r,q).length>0;
+const hitText=h=>h.length?"Has: "+h.slice(0,2).join(", "):"";
+function applySearch(raw){
+  const q=(raw||"").toLowerCase().trim();let shown=0;
+  document.querySelectorAll(".rest[data-rid]").forEach(c=>{
+    const r=rests.find(x=>x.id===c.dataset.rid);if(!r)return;
+    const h=hitsOf(r,q),ok=!q||base(r).includes(q)||h.length>0;
+    c.hidden=!ok;if(ok)shown++;
+    const el=c.querySelector(".hit");if(el)el.textContent=hitText(h);
+  });
+  const n=$("#nomatch");if(n)n.hidden=shown>0;
 }
-
-// Runs on every redraw: keeps the header, bottom bar and side menu in step with the sign-in state.
-function tabs(){
-  const R=mine(),n=live().filter(o=>o.status==="new").length;
-  document.body.classList.toggle("linked",!!R);
-  if(!R){drawer=false;if(S.tab&&S.tab!=="orders")S.tab="orders"}
-  $("header h1").textContent=R?R.name:"Liwliwa Owner";
-  const i=$(".brand i");i.classList.toggle("mark",!R);i.textContent=!R||R.logo?"":(R.name||"?")[0].toUpperCase();i.style.backgroundImage=R&&R.logo?`url('${R.logo}')`:"";
-  $("#scrim").hidden=$("#drawer").hidden=!drawer;
-  if(R)$("#drawer").innerHTML=`<div class="who"><b>${e(R.name)}</b><div class="mu">${e(S.U.email)}</div></div>${[["profile","Restaurant profile"],["orders","Orders"],["menu","Menu"],["reviews","Reviews"]].map(([k,l])=>`<button data-act="go" data-id="${k}" class="${S.tab===k?"on":""}">${l}</button>`).join("")}<button class="out" data-act="signout">Sign out</button>`;
-  return [["orders",n?`Orders<b class="badge">${n}</b>`:"Orders"],["menu","Menu"],["reviews","Reviews"]];
+async function loadMenus(){
+  if(loadingMenus)return;
+  const todo=rests.filter(r=>r.active!==false&&!allMenus[r.id]);if(!todo.length)return;
+  loadingMenus=true;
+  try{await Promise.all(todo.map(async r=>{allMenus[r.id]=ids(await getDocs(collection(db,"restaurants",r.id,"menu"))).filter(i=>i.available!==false)}))}catch{}
+  loadingMenus=false;applySearch(($("#q")||{}).value??f.q);
 }
-
-const sw=(act,on,title,sub)=>`<button class="sw" role="switch" aria-checked="${on}" data-act="${act}"><span>${title}<small>${sub}</small></span><i></i></button>`;
-function setupCard(R){
-  const steps=[["profile","Add your logo",!!R.logo],["profile","Add a cover photo",!!R.img],["profile","Choose food categories",catsOf(R).length>0],["menu","Add your menu items",menu.length>0]];
-  const done=steps.filter(x=>x[2]).length;
-  return done===steps.length?"":`<div class="card"><div class="row"><b>Finish your setup</b><span class="mu">${done} of ${steps.length} done</span></div>${steps.map(([k,l,d])=>`<button class="todo${d?" done":""}" data-act="go" data-id="${k}"><span>${d?"✓":""}</span>${l}</button>`).join("")}</div>`;
-}
-function ordersV(R){
-  const L=live();
-  return `<div class="card tight">${sw("open1",R.open!==false,R.open===false?"Closed":"Open for orders",R.open===false?"Customers cannot order right now":"Customers can order now")}${sw("auto",!!R.autoAccept,"Auto-accept orders",R.autoAccept?"New orders go straight to Preparing":"You accept each order yourself")}</div>${setupCard(R)}<div class="sec">Active orders (${L.length})</div>`+
-  (L.map(o=>orderCard(o,FLOW(o),true,o.status==="new"?`<button class="g big" data-act="st" data-id="${o.id}" data-s="rejected">Reject</button>`:"")).join("")||`<div class="empty">No active orders.<br>Keep this page open to hear new orders.</div>`);
-}
-
-function itemV(i){
-  const out=i.available===false,busy=up.has(i.id),ed=edit===i.id;
-  return `<div class="card mi${out?" out":""}"><div class="mihead"><button class="thumb${i.img?" has":""}${busy?" busy":""}" data-act="iphoto" data-id="${i.id}"${bg(i.img)} aria-label="${i.img?"Change":"Add"} photo for ${e(i.name)}">${i.img?(busy?"":`<span class="tick">✓</span>`):"+ Photo"}</button><div class="it"><b>${e(i.name)}</b><div class="price">${peso(i.price)}</div><span class="tag${i.img?" ok":""}">${busy?"Uploading photo…":i.img?"Photo added":"No photo yet"}</span></div></div>
-  <div class="seg" role="group" aria-label="Stock"><button class="${out?"":"on ok"}" data-act="avail" data-id="${i.id}" data-s="1" aria-pressed="${!out}">Available</button><button class="${out?"on no":""}" data-act="avail" data-id="${i.id}" data-s="0" aria-pressed="${out}">Sold out</button></div>
-  <div class="acts"><button class="${i.feat?"on":""}" data-act="feat" data-id="${i.id}" aria-pressed="${!!i.feat}">${i.feat?"★ Featured":"☆ Feature"}</button><button class="${ed?"on":""}" data-act="price" data-id="${i.id}" aria-expanded="${ed}">Edit price</button><button data-act="iphoto" data-id="${i.id}">${i.img?"Change photo":"Add photo"}</button><button class="del" data-act="delitem" data-id="${i.id}">Remove</button></div>
-  ${ed?`<div class="edit"><input id="np" type="number" inputmode="decimal" min="1" aria-label="New price in pesos" value="${e(f.np??i.price)}"><button data-act="saveprice" data-id="${i.id}">Save</button></div>`:""}</div>`;
+function homeV(){
+  const q=(f.q||"").toLowerCase().trim(),act=rests.filter(r=>r.active!==false),cats=[...new Set(act.flatMap(catsOf))];
+  const list=act.filter(r=>chip==="all"||(chip==="open"&&r.open!==false)||(chip==="fav"&&favs.includes(r.id))||catsOf(r).includes(chip)).sort((x,y)=>(x.open===false)-(y.open===false));
+  const shown=list.filter(r=>matches(r,q)).length;
+  const card=r=>{const off=r.open===false,c=catsOf(r).slice(0,3).join(", "),h=hitsOf(r,q);return `<button class="rest" data-rid="${r.id}"${matches(r,q)?"":" hidden"} ${off?"disabled":`data-act="open" data-id="${r.id}"`}><span class="rpic"${r.img?` style="background-image:url('${e(r.img)}')"`:""}>${r.img?"":e((r.name||"?")[0].toUpperCase())}${off?`<span class="flag">Closed</span>`:""}</span><span class="rbody">${pic({img:r.logo,name:r.name})}<span class="rt"><b>${e(r.name)}</b><small>${rate(r)}${c?" · "+e(c):""}</small><em>${r.fee?peso(r.fee)+" delivery":"Free delivery"}${r.minOrder?" · Min. "+peso(r.minOrder):""}</em><small class="hit">${e(hitText(h))}</small></span></span></button>`};
+  // Category tile: a photo from one of the restaurants in that category (no stock art).
+  const photo=c=>(act.find(r=>catsOf(r).includes(c)&&r.img)||{}).img;
+  // Your own picture wins: put img/cat/<name>.jpg (or .png) in the repository. Otherwise a restaurant photo, then the first letter.
+  const slug=c=>c.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  const letter=c=>"data:image/svg+xml,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><text x="40" y="54" font-family="Arial,sans-serif" font-size="40" font-weight="700" text-anchor="middle" fill="#c94705">${e(c[0].toUpperCase())}</text></svg>`);
+  const tile=(k,label,img,logo)=>{const own=`img/cat/${slug(label)}`,bgs=logo?[`url('${img}')`]:[`url('${own}.jpg')`,`url('${own}.png')`,...(img?[`url('${e(img)}')`]:[]),`url('${letter(label)}')`];return `<button class="tile${chip===k?" on":""}" data-act="chip" data-id="${e(k)}" aria-pressed="${chip===k}"><span class="timg${logo?" logo":""}" style="background-image:${bgs.join(",")}"></span><span class="tlbl">${e(label)}</span></button>`};
+  return `<div class="hero"><div class="herotop"><button class="loc" data-act="loc">${PIN}<span><small>Deliver to${pin?" · pin set":""}</small><b>${e(f.address||(pin?"Pinned location":"Set your location"))}</b></span><i aria-hidden="true">▾</i></button><span class="herologo"><img src="img/logo/mark.png" alt="Liwliwa Delivery"></span></div><input id="q" type="search" placeholder="Search for food or restaurants" aria-label="Search for food or restaurants" value="${e(f.q||"")}" autocomplete="off"></div>`+
+    (cats.length?`<div class="tiles">${tile("all","All food","img/logo/mark.png",1)}${cats.map(c=>tile(c,c,photo(c))).join("")}</div>`:"")+
+    `<div class="filters" role="group" aria-label="Quick filters">${[["open","Open now"],...(favs.length?[["fav","Favorites"]]:[])].map(([k,l])=>`<button class="chip${chip===k?" on":""}" data-act="chip" data-id="${k}" aria-pressed="${chip===k}">${l}</button>`).join("")}</div><h3>Restaurants</h3>`+
+    list.map(card).join("")+`<div class="empty" id="nomatch"${list.length&&shown?" hidden":""}>${q?"Nothing matches your search.":"No restaurants match."}</div>`;
 }
 function menuV(){
-  const groups={};[...menu].sort((a,b)=>a.name.localeCompare(b.name)).forEach(i=>{const k=i.mcat||"Menu";(groups[k]=groups[k]||[]).push(i)});
-  const inp=(id,ph,extra="")=>`<input id="${id}" placeholder="${ph}" aria-label="${ph}" value="${e(f[id]||"")}" ${extra}>`;
-  return `<h2 class="pg">Menu</h2><div class="card"><div class="seg"><button class="${addMode==="one"?"on":""}" data-act="mode" data-id="one" aria-pressed="${addMode==="one"}">Add one item</button><button class="${addMode==="bulk"?"on":""}" data-act="mode" data-id="bulk" aria-pressed="${addMode==="bulk"}">Paste a list</button></div><div style="margin-top:10px">`+
-  (addMode==="one"?`${inp("iname","Item name")}${inp("iprice","Price in pesos",'type="number" inputmode="decimal" min="1"')}${inp("isec","Section, like Drinks (optional)")}<button class="big" style="margin-top:0" data-act="additem">Add item</button>`
-  :`<textarea id="bulk" rows="6" aria-label="Menu list" placeholder="One item per line. Start a section with #&#10;# Cakes&#10;Blueberry Cheesecake 21&#10;# Drinks&#10;Iced Tea 40">${e(f.bulk||"")}</textarea><button class="big" style="margin-top:0" data-act="bulk">Add all items</button>`)+
-  `</div></div>`+
-  (Object.keys(groups).map(k=>`<div class="sec">${e(k)} (${groups[k].length})</div>${groups[k].map(itemV).join("")}`).join("")||`<div class="empty">No menu items yet.<br>Add your first item above.</div>`);
+  const r=rests.find(x=>x.id===rid)||{},items=menu.filter(i=>i.available!==false),n=count(),fee=r.fee||0,mn=r.minOrder||0,sb=subt();
+  const groups={};items.forEach(i=>{const k=i.mcat||"Menu";(groups[k]=groups[k]||[]).push(i)});
+  const feat=items.filter(i=>i.feat),names=Object.keys(groups),fav=favs.includes(rid),qty=i=>cart[i.id]?.qty||0,lg=r.logo||r.img;
+  const row=i=>{const q=qty(i);return `<div class="item" data-mn="${e(i.name.toLowerCase())}">${pic(i)}<div class="it"><b>${e(i.name)}</b>${i.size?`<div class="mu">${e(i.size)}</div>`:""}<div class="price">${peso(i.price)}</div></div><div class="step">${q?`<button class="g" data-act="dec" data-id="${i.id}" aria-label="Remove one">−</button><b>${q}</b>`:""}<button class="addb" data-act="inc" data-id="${i.id}" aria-label="Add ${e(i.name)}">+</button></div></div>`};
+  const card=i=>`<div class="fcard" data-mn="${e(i.name.toLowerCase())}"><div class="fimg"${i.img?` style="background-image:url('${e(i.img)}')"`:""}>${i.img?"":e((i.name||"?")[0].toUpperCase())}<button class="addb" data-act="inc" data-id="${i.id}" aria-label="Add ${e(i.name)}">+</button></div><b>${e(i.name)}</b>${i.size?`<div class="mu">${e(i.size)}</div>`:""}<div class="price">${peso(i.price)}</div></div>`;
+  const need=mn&&sb<mn;
+  return `<div class="cover2"${(hero||r.img)?` style="background-image:url('${e(hero||r.img)}')"`:""}><div class="cbtns"><button class="cb" data-act="back" aria-label="Back">${ic("back")}</button><div class="cgrp"><button class="cb" data-act="fav" aria-label="Favorite">${ic("heart",fav)}</button><button class="cb" data-act="share" aria-label="Share">${ic("share")}</button><button class="cb" data-act="msearch" aria-label="Search this menu">${ic("search")}</button></div></div></div>`+
+  `<div class="scard"><div class="srow"><span class="slogo"${lg?` style="background-image:url('${e(lg)}')"`:""}>${lg?"":e((r.name||"?")[0].toUpperCase())}</span><div style="min-width:0"><h2>${e(r.name)}</h2><div class="ds">${e(catsOf(r).join(", ")||r.desc||"")}</div><span class="rchip">${rate(r)}</span></div></div><div class="meta"><span>30-40 mins</span><span>${fee?peso(fee)+" delivery":"Free delivery"}</span><span>${r.mode==="own"?"Delivered by the restaurant":"Delivered by Liwliwa riders"}</span></div>${r.desc&&catsOf(r).length?`<div class="mu" style="margin-top:10px">${e(r.desc)}</div>`:""}</div>`+
+  `<div class="vcards"><div class="vc${fee?"":" ok"}"><b>${fee?"Delivery fee "+peso(fee):"Free delivery on your order"}</b><div class="mu">${fee?"Pay cash on delivery":"Applied"}</div></div>${mn?`<div class="vc"><b>Minimum order ${peso(mn)}</b><div class="mu">Add items to start your order</div></div>`:""}</div>`+
+  `<div class="mtabs">${(feat.length?["Featured"]:[]).concat(names).map(t=>`<button data-act="sec" data-id="${e(t)}">${e(t)}</button>`).join("")}</div>`+
+  (msearch?`<input id="ms" type="search" placeholder="Search this menu" autocomplete="off" style="margin-top:12px">`:"")+
+  (feat.length?`<h3 data-sec="Featured">Featured</h3><div class="hrow">${feat.map(card).join("")}</div>`:"")+
+  (names.map(t=>`<h3 data-sec="${e(t)}">${e(t)}</h3>${groups[t].map(row).join("")}`).join("")||`<div class="empty" style="margin-top:14px">No items available right now.</div>`)+
+  `<h3>Reviews</h3>`+([...rv].sort(byNew).slice(0,5).map(x=>`<div class="rv"><span class="star">${starsTxt(x.rating)}</span> <b>${e(x.name||"Customer")}</b><div class="mu">${e(x.comment||"")}</div></div>`).join("")||`<p class="mu">No reviews yet.</p>`)+
+  (n||mn?`<div style="height:70px"></div>`:"")+
+  (n&&!need?`<button class="cartbar" data-act="gocart"><span>View cart, ${n} item${n>1?"s":""}</span><b>${peso(sb)}</b></button>`:need?`<div class="cartbar bar">Add ${peso(mn-sb)}${sb?" more":""} to start your order</div>`:"");
 }
-
-function shot(R,key,act,url,cls,title){
-  const busy=up.has(key);
-  return `<div class="ph"><span class="lbl" style="margin:0">${title}</span><span class="tag${url?" ok":""}">${busy?"Uploading…":url?"✓ Uploaded":"Not added"}</span></div><button class="shot ${cls}${url?" has":""}${busy?" busy":""}" data-act="${act}"${bg(url)} aria-label="${url?"Change":"Add"} ${title.toLowerCase()}">${url?"":"+ Add photo"}</button><button class="g" style="margin:8px 0 14px;min-height:40px" data-act="${act}">${url?"Change":"Upload"} ${title.toLowerCase()}</button>`;
+function cartV(){
+  if(!count())return `<div class="empty">Your cart is empty.<br>Pick something tasty on Home.</div>`;
+  const r=rests.find(x=>x.id===crid)||{},fee=feeOf();
+  return `<h2>Your cart</h2><p class="mu">${e(r.name)}</p>`+Object.entries(cart).map(([id,i])=>`<div class="item"><div class="it"><b>${e(i.name)}</b>${i.size?`<div class="mu">${e(i.size)}</div>`:""}<div class="price">${peso(i.price)}</div></div><div class="step"><button class="g" data-act="dec" data-id="${id}" aria-label="Remove one">−</button><b>${i.qty}</b><button class="addb" data-act="inc" data-id="${id}" aria-label="Add one">+</button></div></div>`).join("")+
+    `<div class="card" style="margin-top:16px"><div class="row"><span class="mu">Subtotal</span><span>${peso(subt())}</span></div><div class="row"><span class="mu">Delivery fee</span><span>${peso(fee)}</span></div><div class="row total" style="margin-top:6px"><span>Total</span><span>${peso(subt()+fee)}</span></div></div>${(r.minOrder||0)>subt()?`<p class="mu" style="margin-top:12px">Minimum order is ${peso(r.minOrder)}. Add ${peso(r.minOrder-subt())} more.</p>`:""}<button class="big" data-act="tocheckout"${(r.minOrder||0)>subt()?" disabled":""}>Proceed to checkout</button>`;
 }
-function profileV(R){
-  const desc=f.desc??R.desc??"",n=catsOf(R).length;
-  return `<button class="g" data-act="go" data-id="orders" style="min-height:38px">‹ Back</button><h2 class="pg" style="margin-top:14px">Restaurant profile</h2>
-  <div class="sec">Photos</div><div class="card">${shot(R,"logo","logo",R.logo,"logo","Logo")}${shot(R,"cover","rphoto",R.img,"cov","Cover photo")}</div>
-  <div class="sec">Food categories (${n} of 4)</div><div class="card"><div class="chips wrap">${CATS.map(c=>{const on=catsOf(R).includes(c);return `<button class="chip${on?" on":""}" data-act="cat" data-id="${e(c)}" aria-pressed="${on}">${e(c)}</button>`}).join("")}</div></div>
-  <div class="sec">Details</div><div class="card"><label class="lbl" for="desc">Description</label><textarea id="desc" rows="3" maxlength="160" placeholder="What do you serve? Specialties, opening hours...">${e(desc)}</textarea><label class="lbl" for="mino">Minimum order in pesos (optional)</label><input id="mino" type="number" inputmode="numeric" min="0" value="${e(f.mino??R.minOrder??"")}"><button class="big" style="margin-top:0" data-act="savedesc">Save details</button></div>`;
+const checkoutV=()=>`<button class="g" data-act="cobk">‹ Cart</button><h2 style="margin-top:14px">Checkout</h2><h3>Delivery address</h3><div class="card">${inp("name","Your name")}${inp("phone","Mobile number","tel")}${inp("address","House number, street or landmark in Liwliwa")}<button class="pinrow${pin?" on":""}" data-act="loc">${PIN}<span>${pin?"Map pin added. Tap to check it":"Add map pin so the rider can find you"}</span></button></div><h3>Delivery time</h3><div class="card row"><b>Now</b><span class="mu">About 30 to 40 min</span></div><h3>Payment method</h3><div class="card pay"><span class="radio on"></span><b>Cash on delivery</b></div><div class="card pay off"><span class="radio"></span><span>GCash <span class="mu">coming soon</span></span></div><div class="card"><div class="row total"><span>Total</span><span>${peso(subt()+feeOf())}</span></div></div><button class="big" data-act="place">${S.U?"Place order":"Sign in to order"}</button>`;
+const ordersV=()=>`<h2 style="margin-bottom:14px">My orders</h2>`+(mo.length?[...mo].sort(byNew).map(o=>`<button class="ocard" data-act="track" data-id="${o.id}"><div class="row"><b>${e(o.restaurantName)}</b><span class="st s-${o.status}">${LBL[o.status]||e(o.status)}</span></div><div class="mu" style="margin:6px 0">${o.items.map(i=>i.qty+"× "+e(i.name)).join(", ")}</div><div class="row total"><span class="mu">Track order ›</span><span>${peso(o.total+(o.fee||0))}</span></div></button>`).join(""):`<div class="empty">No orders yet.<br>Your orders will show here.</div>`);
+const reviewCard=o=>{const r=myRev[o.id];return r?`<div class="card"><b>Your review</b><div class="star">${starsTxt(r.rating)}</div><div class="mu">${e(r.comment||"")}</div></div>`:`<div class="card"><b>Rate your order</b><div class="stars">${[1,2,3,4,5].map(n=>`<button class="${n<=stars?"on":""}" data-act="star" data-id="${n}" aria-label="${n} stars">★</button>`).join("")}</div><textarea id="rvc" rows="3" maxlength="300" placeholder="Tell others about your order (optional)">${e(f.rvc||"")}</textarea><button class="big" data-act="review">Submit review</button></div>`};
+function trackV(){
+  const o=mo.find(x=>x.id===trk);if(!o)return `<button class="g" data-act="tobk">‹ My orders</button><div class="empty" style="margin-top:14px">Order not found.</div>`;
+  const C={new:0,preparing:2,ready:2,claimed:2,out:3,delivered:4}[o.status]||0,done=o.status==="delivered",rej=o.status==="rejected";
+  return `<button class="g" data-act="tobk">‹ My orders</button>`+(done?`<div class="success"><span class="check">✓</span><h2>Order delivered!</h2><p class="mu">Enjoy your meal.</p></div>`:`<h2 style="margin-top:14px">Track your order</h2><p class="mu">${rej?"The restaurant could not accept this order.":LBL[o.status]||""}</p>`)+
+    (rej?"":`<div class="steps">${["Confirmed","Preparing","On the way","Delivered"].map((t,i)=>`<div class="stp${i<C?" on":""}"><span>${i<C?"✓":i+1}</span>${t}</div>`).join("")}</div>`)+
+    `<div class="card"><b>${e(o.restaurantName)}</b>${o.items.map(i=>`<div class="row"><span>${i.qty}× ${e(i.name)}${i.size?" ("+e(i.size)+")":""}</span><span>${peso(i.price*i.qty)}</span></div>`).join("")}<div class="row mu"><span>Delivery</span><span>${peso(o.fee||0)}</span></div><div class="row total"><span>Total</span><span>${peso(o.total+(o.fee||0))}</span></div></div><div class="card"><b>Delivering to</b><div>${e(o.name)}, ${e(o.phone)}</div><div class="mu">${e(o.address)}</div></div>`+(done?reviewCard(o):"");
 }
-function reviewsV(R){
-  return `<h2 class="pg">Reviews</h2><div class="card row"><b>Your rating</b><span>${rate(R)}</span></div>`+
-  ([...rv].sort(byNew).slice(0,20).map(x=>`<div class="card"><span class="star">${starsTxt(x.rating)}</span> <b>${e(x.name||"Customer")}</b><div class="mu">${e(x.comment||"")}</div></div>`).join("")||`<div class="empty">No reviews yet.</div>`);
+function accountV(){
+  if(!S.U)return `<div class="empty">Sign in to see your account.</div><button class="big" data-act="signinbtn">Sign in</button>`;
+  const em=S.U.email||"",nm=em.endsWith("@liwliwa.app")?"0"+em.split("@")[0].slice(2):em;
+  return `<div class="acct"><span class="avatar">${e((nm[0]||"?").toUpperCase())}</span><div><b>${e(nm)}</b><div class="mu">Customer</div></div></div><button class="rowb" data-act="myorders"><b>My orders</b><span>›</span></button><button class="g big" data-act="logout">Sign out</button>`;
 }
-function view(){
-  if(!loaded)return `<div class="empty">Loading...</div>`;
-  const R=mine();
-  if(!R)return `<p class="mu">No restaurant is linked to ${e(S.U.email)}. Sign in with the Google account the admin registered for your restaurant.</p>`;
-  if(rid!==R.id)watch(R.id);
-  return ({orders:ordersV,menu:menuV,reviews:reviewsV,profile:profileV})[S.tab](R);
-}
+document.addEventListener("input",ev=>{const t=ev.target.id;if(t==="q"){applySearch(ev.target.value);if(ev.target.value.trim())loadMenus()}else if(t==="ms"){const q=ev.target.value.toLowerCase();document.querySelectorAll("[data-mn]").forEach(c=>{c.hidden=!c.dataset.mn.includes(q)})}});
 mount({
-  googleOnly:true,hint:"Restaurant owners: sign in with the Google account the admin registered for your restaurant.",
-  gate:()=>true,view,tabs,
-  start:()=>onSnapshot(collection(db,"restaurants"),s=>{rests=ids(s);loaded=true;draw()},()=>{loaded=true;draw()}),
-  onUser:u=>{oo=[];edit=null;drawer=false;delete f.desc;delete f.mino;if(!u||!u.emailVerified)return[];let first=true;
-    return [onSnapshot(query(collection(db,"orders"),where("ownerEmail","==",lc())),s=>{if(!first&&s.docChanges().some(c=>c.type==="added"))beep();first=false;oo=ids(s);draw()},()=>{})]},
+  tabs:()=>[["home","Home"],["cart",count()?`Cart (${count()})`:"Cart"],["orders","Orders"],["account","Account"]],
+  gate:t=>t==="orders",
+  hideNav:showWelcome,
+  hideHead:()=>S.tab==="home"&&!S.login&&!showWelcome(),
+  view:()=>showWelcome()?welcomeV():({home:()=>rid?menuV():homeV(),cart:()=>co?checkoutV():cartV(),orders:()=>trk?trackV():ordersV(),account:accountV})[S.tab](),
+  start:()=>onSnapshot(collection(db,"restaurants"),s=>{rests=ids(s);if(!hashDone&&rests.length){hashDone=true;const m=location.hash.match(/^#r=(\w+)/);if(m&&rests.find(x=>x.id===m[1]))watch(m[1])}draw()},()=>{}),
+  onUser:u=>{mo=[];myRev={};if(u&&u.email&&u.email.endsWith("@liwliwa.app")&&!f.phone)f.phone="0"+u.email.split("@")[0].slice(2);
+    return u?[onSnapshot(query(collection(db,"orders"),where("customerUid","==",u.uid)),s=>{mo=ids(s);draw()},()=>{}),onSnapshot(query(collection(db,"reviews"),where("customerUid","==",u.uid)),s=>{myRev={};ids(s).forEach(x=>{myRev[x.id]=x});draw()},()=>{})]:[]},
   act:async(a,id,b,v)=>{
-    const R=rests.find(x=>x.id===rid),rest=()=>doc(db,"restaurants",rid),item=i=>doc(db,"restaurants",rid,"menu",i);
-    if(a==="drawer")drawer=!drawer;
-    else if(a==="go"){S.tab=id;drawer=false;edit=null;scrollTo(0,0)}
-    else if(a==="signout"){if(confirm("Sign out of your account?")){drawer=false;await auth.signOut()}}
-    else if(a==="st"){
-      if((b.dataset.s==="rejected"&&!confirm("Reject this order?"))||(b.dataset.s==="delivered"&&!confirm("Mark this order as delivered?")))return;
-      await updateDoc(doc(db,"orders",id),{status:b.dataset.s});
+    if(a==="open"){if(count()&&crid!==id&&!confirm("Start a new cart? Your current cart will be cleared."))return;if(count()&&crid!==id)cart={};watch(id)}
+    else if(a==="back"){watch(null);msearch=false}
+    else if(a==="chip")chip=chip===id&&id!=="all"?"all":id;
+    else if(a==="loc")pickLoc();
+    else if(a==="inc"){const i=cart[id]||menu.find(x=>x.id===id);if(!count())crid=rid;cart[id]={name:i.name,price:i.price,...(i.size?{size:i.size}:{}),qty:(cart[id]?.qty||0)+1}}
+    else if(a==="dec"){const c=cart[id];if(c){c.qty--;if(c.qty<=0)delete cart[id]}if(!count())co=false}
+    else if(a==="star")stars=+id;
+    else if(a==="review"){
+      const o=mo.find(x=>x.id===trk);if(!o)return;
+      if(!stars)return alert("Tap the stars to rate your order.");
+      const w=writeBatch(db);
+      w.set(doc(db,"reviews",o.id),{restaurantId:o.restaurantId,customerUid:S.U.uid,rating:stars,comment:v("rvc").slice(0,300),name:(o.name||"").split(" ")[0],createdAt:serverTimestamp()});
+      w.update(doc(db,"restaurants",o.restaurantId),{rSum:increment(stars),rCount:increment(1),lastReview:o.id});
+      await w.commit();stars=0;f.rvc="";
     }
-    else if(a==="open1")await updateDoc(rest(),{open:R.open===false});
-    else if(a==="auto")await updateDoc(rest(),{autoAccept:!R.autoAccept});
-    else if(a==="mode")addMode=id;
-    else if(a==="additem"){
-      const name=v("iname"),price=+v("iprice"),sec=v("isec");
-      if(!name||!(price>0))return toast("Enter the item name and a price.",true);
-      await addDoc(collection(db,"restaurants",rid,"menu"),sec?{name,price,mcat:sec,available:true}:{name,price,available:true});
-      f.iname=f.iprice="";toast(name+" added");
+    else if(a==="fav"){favs=favs.includes(rid)?favs.filter(x=>x!==rid):[...favs,rid];try{localStorage.setItem("lw_fav",JSON.stringify(favs))}catch{}}
+    else if(a==="share"){const u=location.origin+"/#r="+rid,r=rests.find(x=>x.id===rid)||{};if(navigator.share)navigator.share({title:r.name,text:"Order from "+r.name+" on Liwliwa Delivery",url:u}).catch(()=>{});else{if(navigator.clipboard)navigator.clipboard.writeText(u);alert("Link copied")}}
+    else if(a==="msearch")msearch=!msearch;
+    else if(a==="sec")setTimeout(()=>{const x=[...document.querySelectorAll("[data-sec]")].find(h=>h.dataset.sec===id);if(x)x.scrollIntoView({behavior:"smooth",block:"start"})},60);
+    else if(a==="start")mark();
+    else if(a==="wsign"){mark();S.login=true}
+    else if(a==="gocart"){S.tab="cart"}
+    else if(a==="tocheckout")co=true;
+    else if(a==="cobk")co=false;
+    else if(a==="track")trk=id;
+    else if(a==="tobk")trk=null;
+    else if(a==="myorders"){S.tab="orders";trk=null}
+    else if(a==="logout")$("#auth").click();
+    else if(a==="signinbtn")S.login=true;
+    else if(a==="place"){
+      if(!S.U){S.login=true;return}
+      const r=rests.find(x=>x.id===crid)||{},items=Object.values(cart).map(i=>({name:i.name,price:i.price,...(i.size?{size:i.size}:{}),qty:i.qty}));
+      if(!items.length)return;
+      if((r.minOrder||0)>subt())return alert("Minimum order is "+peso(r.minOrder)+".");
+      if(r.open===false)return alert("This restaurant just closed.");
+      if(!v("name")||!v("phone")||!v("address"))return alert("Please fill in your name, phone number and address.");
+      if(!confirm("Place this order for "+peso(items.reduce((s,i)=>s+i.price*i.qty,0)+(r.fee||0))+"? You will pay cash on delivery."))return;
+      const ref=await addDoc(collection(db,"orders"),{restaurantId:crid,restaurantName:r.name,ownerEmail:r.ownerEmail,mode:r.mode==="own"?"own":"pool",fee:r.fee||0,items,total:items.reduce((s,i)=>s+i.price*i.qty,0),customerUid:S.U.uid,name:v("name"),phone:v("phone"),address:v("address"),...(pin?{pin}:{}),status:r.autoAccept?"preparing":"new",createdAt:serverTimestamp()});
+      cart={};co=false;S.tab="orders";trk=ref.id;
     }
-    else if(a==="bulk"){
-      let cur="";const L=[];
-      for(const raw of v("bulk").split("\n")){const l=raw.trim(),h=l.match(/^#\s*(.+)$/);if(h){cur=h[1].trim();continue}const m=l.match(/^(.+?)\s*[-–:₱]*\s*(\d+(?:\.\d+)?)$/);if(m)L.push([m[1].trim(),+m[2],cur])}
-      if(!L.length)return toast("Use one item per line, like: Tapsilog 130",true);
-      for(const x of L)await addDoc(collection(db,"restaurants",rid,"menu"),x[2]?{name:x[0],price:x[1],mcat:x[2],available:true}:{name:x[0],price:x[1],available:true});
-      f.bulk="";toast(L.length+(L.length>1?" items added":" item added"));
-    }
-    else if(a==="avail")await updateDoc(item(id),{available:b.dataset.s==="1"});
-    else if(a==="feat"){const i=menu.find(x=>x.id===id);await updateDoc(item(id),{feat:!i.feat})}
-    else if(a==="price"){edit=edit===id?null:id;delete f.np}
-    else if(a==="saveprice"){
-      const p=+(f.np??menu.find(x=>x.id===id).price);
-      if(!(p>0))return toast("Enter a price above 0.",true);
-      await updateDoc(item(id),{price:p});edit=null;delete f.np;toast("Price saved");
-    }
-    else if(a==="iphoto")photo(id,320,d=>updateDoc(item(id),{img:d}),"Item photo");
-    else if(a==="logo")photo("logo",256,d=>updateDoc(rest(),{logo:d}),"Logo");
-    else if(a==="rphoto")photo("cover",[[640,.72,0],[1800,.85,900000]],r=>Promise.all([updateDoc(rest(),{img:r[0]}),setDoc(doc(db,"restaurants",rid,"media","cover"),{img:r[1]})]),"Cover photo");
-    else if(a==="cat"){const cur=catsOf(R),nx=cur.includes(id)?cur.filter(x=>x!==id):[...cur,id];if(nx.length>4)return toast("Choose up to 4 categories.",true);await updateDoc(rest(),{cats:nx})}
-    else if(a==="savedesc"){await updateDoc(rest(),{desc:(f.desc!==undefined?f.desc.trim():R.desc||"").slice(0,160),minOrder:f.mino!==undefined?Math.max(0,+f.mino||0):R.minOrder||0});delete f.desc;delete f.mino;toast("Profile saved")}
-    else if(a==="delitem"){const i=menu.find(x=>x.id===id);if(confirm("Remove "+i.name+" from your menu?")){await deleteDoc(item(id));toast("Item removed")}}
   }
 });
