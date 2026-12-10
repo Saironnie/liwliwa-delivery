@@ -35,13 +35,15 @@ nav button.on{color:var(--or);font-weight:700}
 .loc i{font-style:normal}
 .hero input{margin:10px 0 0;min-height:54px;border:0;border-radius:99px;padding:0 20px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.14)}
 .hero input:focus-visible{outline:3px solid var(--tx)}
-.tiles{display:grid;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:88px;gap:10px;overflow-x:auto;margin:18px -16px 0;padding:0 16px 4px;scrollbar-width:none}
-.tiles::-webkit-scrollbar{display:none}
-.tile{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;min-height:0;padding:8px 6px 10px;border:2px solid transparent;border-radius:18px;background:var(--s2);color:var(--tx);font-size:13px;font-weight:600;line-height:1.2}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px;margin:18px 0 0;padding:0}
+.tile{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;min-height:0;padding:6px 4px 8px;border:2px solid transparent;border-radius:18px;background:var(--s2);color:var(--tx);font-size:12px;font-weight:600;line-height:1.2}
 .timg{display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:13px;background:#e9dfd2 center/cover no-repeat}
 .timg.logo{background-color:#fff;background-size:80%;background-repeat:no-repeat}
 .tlbl{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:center;min-height:2.4em}
 .tile.on{border-color:var(--or);background:#fff}
+/* Product and logo photos: show the whole picture inside its box, whatever the upload's shape. */
+.fimg,.item .img,.rbody .img,.slogo{background-size:contain;background-repeat:no-repeat;background-position:center;background-color:#fff}
+.fimg{background-color:var(--s2)}
 .hit{color:var(--or)!important;font-weight:600}
 .hit:empty{display:none}
 .promo{margin-top:18px;padding:20px;border-radius:20px;background:var(--s2);border-left:8px solid var(--or)}
