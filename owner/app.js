@@ -44,17 +44,17 @@ function ordersV(R){
 
 function itemV(i){
   const out=i.available===false,busy=up.has(i.id),ed=edit===i.id;
-  return `<div class="card mi${out?" out":""}"><div class="mihead"><button class="thumb${i.img?" has":""}${busy?" busy":""}" data-act="iphoto" data-id="${i.id}"${bg(i.img)} aria-label="${i.img?"Change":"Add"} photo for ${e(i.name)}">${i.img?(busy?"":`<span class="tick">✓</span>`):"+ Photo"}</button><div class="it"><b>${e(i.name)}</b><div class="price">${peso(i.price)}</div><span class="tag${i.img?" ok":""}">${busy?"Uploading photo…":i.img?"Photo added":"No photo yet"}</span></div></div>
+  return `<div class="card mi${out?" out":""}"><div class="mihead"><button class="thumb${i.img?" has":""}${busy?" busy":""}" data-act="iphoto" data-id="${i.id}"${bg(i.img)} aria-label="${i.img?"Change":"Add"} photo for ${e(i.name)}">${i.img?(busy?"":`<span class="tick">✓</span>`):"+ Photo"}</button><div class="it"><b>${e(i.name)}</b>${i.size?`<div class="mu">${e(i.size)}</div>`:""}<div class="price">${peso(i.price)}</div><span class="tag${i.img?" ok":""}">${busy?"Uploading photo…":i.img?"Photo added":"No photo yet"}</span></div></div>
   <div class="seg" role="group" aria-label="Stock"><button class="${out?"":"on ok"}" data-act="avail" data-id="${i.id}" data-s="1" aria-pressed="${!out}">Available</button><button class="${out?"on no":""}" data-act="avail" data-id="${i.id}" data-s="0" aria-pressed="${out}">Sold out</button></div>
-  <div class="acts"><button class="${i.feat?"on":""}" data-act="feat" data-id="${i.id}" aria-pressed="${!!i.feat}">${i.feat?"★ Featured":"☆ Feature"}</button><button class="${ed?"on":""}" data-act="price" data-id="${i.id}" aria-expanded="${ed}">Edit price</button><button data-act="iphoto" data-id="${i.id}">${i.img?"Change photo":"Add photo"}</button><button class="del" data-act="delitem" data-id="${i.id}">Remove</button></div>
-  ${ed?`<div class="edit"><input id="np" type="number" inputmode="decimal" min="1" aria-label="New price in pesos" value="${e(f.np??i.price)}"><button data-act="saveprice" data-id="${i.id}">Save</button></div>`:""}</div>`;
+  <div class="acts"><button class="${i.feat?"on":""}" data-act="feat" data-id="${i.id}" aria-pressed="${!!i.feat}">${i.feat?"★ Featured":"☆ Feature"}</button><button class="${ed?"on":""}" data-act="price" data-id="${i.id}" aria-expanded="${ed}">Edit price/size</button><button data-act="iphoto" data-id="${i.id}">${i.img?"Change photo":"Add photo"}</button><button class="del" data-act="delitem" data-id="${i.id}">Remove</button></div>
+  ${ed?`<div class="edit" style="flex-wrap:wrap"><input id="np" type="number" inputmode="decimal" min="1" aria-label="New price in pesos" value="${e(f.np??i.price)}" style="flex:1;min-width:90px"><input id="ns" placeholder="Size / serving (optional)" aria-label="Size or serving" value="${e(f.ns??i.size??"")}" style="flex:2;min-width:150px"><button data-act="saveprice" data-id="${i.id}">Save</button></div>`:""}</div>`;
 }
 function menuV(){
   const groups={};[...menu].sort((a,b)=>a.name.localeCompare(b.name)).forEach(i=>{const k=i.mcat||"Menu";(groups[k]=groups[k]||[]).push(i)});
   const inp=(id,ph,extra="")=>`<input id="${id}" placeholder="${ph}" aria-label="${ph}" value="${e(f[id]||"")}" ${extra}>`;
   return `<h2 class="pg">Menu</h2><div class="card"><div class="seg"><button class="${addMode==="one"?"on":""}" data-act="mode" data-id="one" aria-pressed="${addMode==="one"}">Add one item</button><button class="${addMode==="bulk"?"on":""}" data-act="mode" data-id="bulk" aria-pressed="${addMode==="bulk"}">Paste a list</button></div><div style="margin-top:10px">`+
-  (addMode==="one"?`${inp("iname","Item name")}${inp("iprice","Price in pesos",'type="number" inputmode="decimal" min="1"')}${inp("isec","Section, like Drinks (optional)")}<button class="big" style="margin-top:0" data-act="additem">Add item</button>`
-  :`<textarea id="bulk" rows="6" aria-label="Menu list" placeholder="One item per line. Start a section with #&#10;# Cakes&#10;Blueberry Cheesecake 21&#10;# Drinks&#10;Iced Tea 40">${e(f.bulk||"")}</textarea><button class="big" style="margin-top:0" data-act="bulk">Add all items</button>`)+
+  (addMode==="one"?`${inp("iname","Item name")}${inp("iprice","Price in pesos",'type="number" inputmode="decimal" min="1"')}${inp("isize","Size / serving, like 330ml or Good for 2 (optional)")}${inp("isec","Section, like Drinks (optional)")}<button class="big" style="margin-top:0" data-act="additem">Add item</button>`
+  :`<textarea id="bulk" rows="6" aria-label="Menu list" placeholder="One item per line. Start a section with #&#10;# Cakes&#10;Blueberry Cheesecake slice 21&#10;# Drinks&#10;San Miguel 330ml 40">${e(f.bulk||"")}</textarea><button class="big" style="margin-top:0" data-act="bulk">Add all items</button>`)+
   `</div></div>`+
   (Object.keys(groups).map(k=>`<div class="sec">${e(k)} (${groups[k].length})</div>${groups[k].map(itemV).join("")}`).join("")||`<div class="empty">No menu items yet.<br>Add your first item above.</div>`);
 }
@@ -100,10 +100,10 @@ mount({
     else if(a==="auto")await updateDoc(rest(),{autoAccept:!R.autoAccept});
     else if(a==="mode")addMode=id;
     else if(a==="additem"){
-      const name=v("iname"),price=+v("iprice"),sec=v("isec");
+      const name=v("iname"),price=+v("iprice"),sec=v("isec"),size=v("isize");
       if(!name||!(price>0))return toast("Enter the item name and a price.",true);
-      await addDoc(collection(db,"restaurants",rid,"menu"),sec?{name,price,mcat:sec,available:true}:{name,price,available:true});
-      f.iname=f.iprice="";toast(name+" added");
+      await addDoc(collection(db,"restaurants",rid,"menu"),{name,price,available:true,...(sec?{mcat:sec}:{}),...(size?{size}:{})});
+      f.iname=f.iprice=f.isize="";toast(name+" added");
     }
     else if(a==="bulk"){
       let cur="";const L=[];
@@ -114,11 +114,11 @@ mount({
     }
     else if(a==="avail")await updateDoc(item(id),{available:b.dataset.s==="1"});
     else if(a==="feat"){const i=menu.find(x=>x.id===id);await updateDoc(item(id),{feat:!i.feat})}
-    else if(a==="price"){edit=edit===id?null:id;delete f.np}
+    else if(a==="price"){edit=edit===id?null:id;delete f.np;delete f.ns}
     else if(a==="saveprice"){
       const p=+(f.np??menu.find(x=>x.id===id).price);
       if(!(p>0))return toast("Enter a price above 0.",true);
-      await updateDoc(item(id),{price:p});edit=null;delete f.np;toast("Price saved");
+      await updateDoc(item(id),{price:p,size:(f.ns??menu.find(x=>x.id===id).size??"").trim()});edit=null;delete f.np;delete f.ns;toast("Saved");
     }
     else if(a==="iphoto")photo(id,320,d=>updateDoc(item(id),{img:d}),"Item photo");
     else if(a==="logo")photo("logo",256,d=>updateDoc(rest(),{logo:d}),"Logo");
