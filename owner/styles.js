@@ -39,6 +39,7 @@ h2.pg{font-size:20px;margin:2px 0 12px}
 .mi.out .mihead{opacity:.55}
 .thumb{flex:none;position:relative;width:72px;height:72px;min-height:72px;padding:0;border-radius:12px;background:var(--s2) center/cover;color:var(--mu);font-size:12px;font-weight:600;display:grid;place-items:center;border:1.5px dashed #c6cad2}
 .thumb.has{border:0}
+.thumb.has,.shot.logo.has{background-size:contain;background-repeat:no-repeat;background-position:center;background-color:#fff}
 .thumb .tick{position:absolute;right:-5px;top:-5px;width:22px;height:22px;border-radius:50%;background:var(--ok);color:#fff;border:2px solid #fff;display:grid;place-items:center;font-size:12px}
 .busy::before{content:"Uploading…";position:absolute;inset:0;z-index:2;display:grid;place-items:center;border-radius:inherit;background:rgba(16,18,27,.62);color:#fff;font:600 12px Inter,system-ui,sans-serif}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
