@@ -1,8 +1,7 @@
-import{$,e,peso,ids,byNew,inp,f,S,LBL,db,collection,doc,onSnapshot,query,where,addDoc,serverTimestamp,increment,writeBatch,rate,starsTxt,catsOf,mount,draw}from"./shared.js";
+import{$,e,peso,ids,byNew,inp,f,S,LBL,db,collection,doc,onSnapshot,query,where,addDoc,serverTimestamp,increment,writeBatch,rate,starsTxt,catsOf,mount,draw,getDocs}from"./shared.js";
 import"./styles.js";
 import{openPicker,PIN}from"./location.js";
 try{f.address=localStorage.getItem("lw_addr")||""}catch{}
-const PICS={"Filipino":"filipino","Burgers":"burgers","Pizza":"pizza","Chicken":"chicken","Seafood":"seafood","Noodles & rice":"noodles","Coffee & drinks":"drinks","Desserts":"desserts","Other":"other"};
 let pin=null;try{const p=JSON.parse(localStorage.getItem("lw_pin"));if(p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng))pin={lat:p.lat,lng:p.lng}}catch{}
 const pickLoc=()=>openPicker({address:f.address,pin},x=>{pin=x.pin;f.address=x.address.slice(0,200);try{localStorage.setItem("lw_addr",f.address);localStorage.setItem("lw_pin",JSON.stringify(pin))}catch{}draw(true)});
 let seen=false;try{seen=localStorage.getItem("lw_seen")==="1"}catch{}
@@ -19,16 +18,41 @@ const pic=x=>`<span class="img"${x.img?` style="background-image:url('${e(x.img)
 const feeOf=()=>(rests.find(x=>x.id===crid)||{}).fee||0;
 function watch(id){rid=id;menu=[];rv=[];hero=null;if(mu)mu();if(ru)ru();if(hu)hu();mu=id?onSnapshot(collection(db,"restaurants",id,"menu"),s=>{menu=ids(s);draw()}):null;ru=id?onSnapshot(query(collection(db,"reviews"),where("restaurantId","==",id)),s=>{rv=ids(s);draw()},()=>{}):null;hu=id?onSnapshot(doc(db,"restaurants",id,"media","cover"),s=>{hero=s.exists()?s.data().img:null;draw()},()=>{}):null}
 
+// Food items of every restaurant, fetched once when the customer first types in the search box.
+const allMenus={};let loadingMenus=false;
+const base=r=>[r.name,catsOf(r).join(" "),r.desc].join(" ").toLowerCase();
+const hitsOf=(r,q)=>q?(allMenus[r.id]||[]).filter(i=>(i.name+" "+(i.mcat||"")).toLowerCase().includes(q)).map(i=>i.name):[];
+const matches=(r,q)=>!q||base(r).includes(q)||hitsOf(r,q).length>0;
+const hitText=h=>h.length?"Has: "+h.slice(0,2).join(", "):"";
+function applySearch(raw){
+  const q=(raw||"").toLowerCase().trim();let shown=0;
+  document.querySelectorAll(".rest[data-rid]").forEach(c=>{
+    const r=rests.find(x=>x.id===c.dataset.rid);if(!r)return;
+    const h=hitsOf(r,q),ok=!q||base(r).includes(q)||h.length>0;
+    c.hidden=!ok;if(ok)shown++;
+    const el=c.querySelector(".hit");if(el)el.textContent=hitText(h);
+  });
+  const n=$("#nomatch");if(n)n.hidden=shown>0;
+}
+async function loadMenus(){
+  if(loadingMenus)return;
+  const todo=rests.filter(r=>r.active!==false&&!allMenus[r.id]);if(!todo.length)return;
+  loadingMenus=true;
+  try{await Promise.all(todo.map(async r=>{allMenus[r.id]=ids(await getDocs(collection(db,"restaurants",r.id,"menu"))).filter(i=>i.available!==false)}))}catch{}
+  loadingMenus=false;applySearch(($("#q")||{}).value??f.q);
+}
 function homeV(){
-  const q=(f.q||"").toLowerCase(),cats=[...new Set(rests.filter(r=>r.active!==false).flatMap(catsOf))];
-  const list=rests.filter(r=>r.active!==false&&(chip==="all"||(chip==="open"&&r.open!==false)||(chip==="fav"&&favs.includes(r.id))||catsOf(r).includes(chip))).sort((x,y)=>(x.open===false)-(y.open===false));
-  const tile=(k,img,l)=>`<button class="tile${chip===k?" on":""}" data-act="chip" data-id="${e(k)}" aria-pressed="${chip===k}"><img src="img/cat/${img}.webp" alt="" width="60" height="60">${e(l)}</button>`;
-  const card=r=>{const off=r.open===false,n=[r.name,catsOf(r).join(" "),r.desc].join(" ").toLowerCase(),c=catsOf(r).slice(0,3).join(", ");return `<button class="rest" data-n="${e(n)}"${q&&!n.includes(q)?" hidden":""} ${off?"disabled":`data-act="open" data-id="${r.id}"`}><span class="rpic"${r.img?` style="background-image:url('${e(r.img)}')"`:""}>${r.img?"":e((r.name||"?")[0].toUpperCase())}${off?`<span class="flag">Closed</span>`:""}</span><span class="rbody">${pic({img:r.logo,name:r.name})}<span class="rt"><b>${e(r.name)}</b><small>${rate(r)}${c?" · "+e(c):""}</small><em>${r.fee?peso(r.fee)+" delivery":"Free delivery"}${r.minOrder?" · Min. "+peso(r.minOrder):""}</em></span></span></button>`};
+  const q=(f.q||"").toLowerCase().trim(),act=rests.filter(r=>r.active!==false),cats=[...new Set(act.flatMap(catsOf))];
+  const list=act.filter(r=>chip==="all"||(chip==="open"&&r.open!==false)||(chip==="fav"&&favs.includes(r.id))||catsOf(r).includes(chip)).sort((x,y)=>(x.open===false)-(y.open===false));
+  const shown=list.filter(r=>matches(r,q)).length;
+  const card=r=>{const off=r.open===false,c=catsOf(r).slice(0,3).join(", "),h=hitsOf(r,q);return `<button class="rest" data-rid="${r.id}"${matches(r,q)?"":" hidden"} ${off?"disabled":`data-act="open" data-id="${r.id}"`}><span class="rpic"${r.img?` style="background-image:url('${e(r.img)}')"`:""}>${r.img?"":e((r.name||"?")[0].toUpperCase())}${off?`<span class="flag">Closed</span>`:""}</span><span class="rbody">${pic({img:r.logo,name:r.name})}<span class="rt"><b>${e(r.name)}</b><small>${rate(r)}${c?" · "+e(c):""}</small><em>${r.fee?peso(r.fee)+" delivery":"Free delivery"}${r.minOrder?" · Min. "+peso(r.minOrder):""}</em><small class="hit">${e(hitText(h))}</small></span></span></button>`};
+  // Category tile: a photo from one of the restaurants in that category (no stock art).
+  const photo=c=>(act.find(r=>catsOf(r).includes(c)&&r.img)||{}).img;
+  const tile=(k,label,img,logo)=>`<button class="tile${chip===k?" on":""}" data-act="chip" data-id="${e(k)}" aria-pressed="${chip===k}"><span class="timg${logo?" logo":""}"${img?` style="background-image:url('${e(img)}')"`:""}>${img?"":e(label[0].toUpperCase())}</span><span class="tlbl">${e(label)}</span></button>`;
   return `<div class="hero"><div class="herotop"><button class="loc" data-act="loc">${PIN}<span><small>Deliver to${pin?" · pin set":""}</small><b>${e(f.address||(pin?"Pinned location":"Set your location"))}</b></span><i aria-hidden="true">▾</i></button><span class="herologo"><img src="img/logo/mark.png" alt="Liwliwa Delivery"></span></div><input id="q" type="search" placeholder="Search for food or restaurants" aria-label="Search for food or restaurants" value="${e(f.q||"")}" autocomplete="off"></div>`+
-    (cats.length?`<div class="tiles">${tile("all","all","All food")}${cats.map(c=>tile(c,PICS[c]||"other",c)).join("")}</div>`:"")+
-    `<div class="promo"><b>Local food, delivered to your door</b><span class="mu">Pay cash on delivery.</span></div>`+
-    `<div class="filters">${[["all","All"],["open","Open now"],...(favs.length?[["fav","Favorites"]]:[])].map(([k,l])=>`<button class="chip${chip===k?" on":""}" data-act="chip" data-id="${k}">${l}</button>`).join("")}</div><h3>Restaurants</h3>`+
-    (list.length?list.map(card).join(""):`<div class="empty">No restaurants match.</div>`);
+    (cats.length?`<div class="tiles">${tile("all","All food","img/logo/mark.png",1)}${cats.map(c=>tile(c,c,photo(c))).join("")}</div>`:"")+
+    `<div class="filters" role="group" aria-label="Quick filters">${[["open","Open now"],...(favs.length?[["fav","Favorites"]]:[])].map(([k,l])=>`<button class="chip${chip===k?" on":""}" data-act="chip" data-id="${k}" aria-pressed="${chip===k}">${l}</button>`).join("")}</div><h3>Restaurants</h3>`+
+    list.map(card).join("")+`<div class="empty" id="nomatch"${list.length&&shown?" hidden":""}>${q?"Nothing matches your search.":"No restaurants match."}</div>`;
 }
 function menuV(){
   const r=rests.find(x=>x.id===rid)||{},items=menu.filter(i=>i.available!==false),n=count(),fee=r.fee||0,mn=r.minOrder||0,sb=subt();
@@ -69,7 +93,7 @@ function accountV(){
   const em=S.U.email||"",nm=em.endsWith("@liwliwa.app")?"0"+em.split("@")[0].slice(2):em;
   return `<div class="acct"><span class="avatar">${e((nm[0]||"?").toUpperCase())}</span><div><b>${e(nm)}</b><div class="mu">Customer</div></div></div><button class="rowb" data-act="myorders"><b>My orders</b><span>›</span></button><button class="g big" data-act="logout">Sign out</button>`;
 }
-document.addEventListener("input",ev=>{const t=ev.target.id;if(t==="q"||t==="ms"){const q=ev.target.value.toLowerCase(),k=t==="q"?"n":"mn";document.querySelectorAll("[data-"+k+"]").forEach(c=>{c.hidden=!c.dataset[k].includes(q)})}});
+document.addEventListener("input",ev=>{const t=ev.target.id;if(t==="q"){applySearch(ev.target.value);if(ev.target.value.trim())loadMenus()}else if(t==="ms"){const q=ev.target.value.toLowerCase();document.querySelectorAll("[data-mn]").forEach(c=>{c.hidden=!c.dataset.mn.includes(q)})}});
 mount({
   tabs:()=>[["home","Home"],["cart",count()?`Cart (${count()})`:"Cart"],["orders","Orders"],["account","Account"]],
   gate:t=>t==="orders",
@@ -82,7 +106,7 @@ mount({
   act:async(a,id,b,v)=>{
     if(a==="open"){if(count()&&crid!==id&&!confirm("Start a new cart? Your current cart will be cleared."))return;if(count()&&crid!==id)cart={};watch(id)}
     else if(a==="back"){watch(null);msearch=false}
-    else if(a==="chip")chip=id;
+    else if(a==="chip")chip=chip===id&&id!=="all"?"all":id;
     else if(a==="loc")pickLoc();
     else if(a==="inc"){const i=cart[id]||menu.find(x=>x.id===id);if(!count())crid=rid;cart[id]={name:i.name,price:i.price,qty:(cart[id]?.qty||0)+1}}
     else if(a==="dec"){const c=cart[id];if(c){c.qty--;if(c.qty<=0)delete cart[id]}if(!count())co=false}

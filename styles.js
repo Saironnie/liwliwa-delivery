@@ -35,13 +35,19 @@ nav button.on{color:var(--or);font-weight:700}
 .loc i{font-style:normal}
 .hero input{margin:10px 0 0;min-height:54px;border:0;border-radius:99px;padding:0 20px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.14)}
 .hero input:focus-visible{outline:3px solid var(--tx)}
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px}
-.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:108px;padding:8px 4px;border:2px solid transparent;border-radius:18px;background:var(--s2);color:var(--tx);font-size:13px;font-weight:600;line-height:1.2}
-.tile img{display:block;width:60px;height:60px;object-fit:contain}
+.tiles{display:grid;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:88px;gap:10px;overflow-x:auto;margin:18px -16px 0;padding:0 16px 4px;scrollbar-width:none}
+.tiles::-webkit-scrollbar{display:none}
+.tile{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;min-height:0;padding:8px 6px 10px;border:2px solid transparent;border-radius:18px;background:var(--s2);color:var(--tx);font-size:13px;font-weight:600;line-height:1.2}
+.timg{display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:13px;background:#e9dfd2 center/cover;color:var(--or);font-size:26px;font-weight:700}
+.timg.logo{background-color:#fff;background-size:80%;background-repeat:no-repeat}
+.tlbl{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:center;min-height:2.4em}
 .tile.on{border-color:var(--or);background:#fff}
+.hit{color:var(--or)!important;font-weight:600}
+.hit:empty{display:none}
 .promo{margin-top:18px;padding:20px;border-radius:20px;background:var(--s2);border-left:8px solid var(--or)}
 .promo b{display:block;font-size:21px;line-height:1.25;margin-bottom:4px}
-.filters{display:flex;gap:8px;overflow-x:auto;margin-top:20px}
+.filters{display:flex;gap:8px;overflow-x:auto;margin:16px -16px 0;padding:0 16px 4px;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
 .rest{display:block;width:100%;min-height:0;padding:0;margin-bottom:18px;background:#fff;color:var(--tx);text-align:left;border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 3px 12px rgba(20,20,30,.07)}
 .rest:disabled{opacity:1}
 .rpic{position:relative;display:grid;place-items:center;height:150px;background:var(--s2) center/cover;color:var(--or);font-size:52px;font-weight:700}
